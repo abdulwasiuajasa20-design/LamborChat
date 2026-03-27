@@ -1,0 +1,9 @@
+{
+  "name": "LamborChat",
+  "description": "A feature-rich social messaging app with WhatsApp-like capabilities and integrated Gemini AI for image generation, video creation, and real-time voice conversations.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone",
+    "geolocation"
+  ]
+}

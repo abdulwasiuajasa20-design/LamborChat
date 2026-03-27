@@ -1,0 +1,93 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "A user profile in the application.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "The unique identifier for the user." },
+        "displayName": { "type": "string", "description": "The display name of the user." },
+        "email": { "type": "string", "description": "The email address of the user." },
+        "photoURL": { "type": "string", "description": "The URL of the user's profile picture." },
+        "status": { "type": "string", "description": "The current status message of the user." },
+        "lastSeen": { "type": "string", "format": "date-time", "description": "The last time the user was active." }
+      },
+      "required": ["uid", "displayName", "email"]
+    },
+    "Chat": {
+      "title": "Chat",
+      "description": "A conversation between users.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "The unique identifier for the chat." },
+        "type": { "type": "string", "enum": ["one-on-one", "group"], "description": "The type of chat." },
+        "name": { "type": "string", "description": "The name of the group chat (optional for one-on-one)." },
+        "participants": { "type": "array", "items": { "type": "string" }, "description": "The UIDs of the users in the chat." },
+        "lastMessage": { "type": "string", "description": "The text of the last message in the chat." },
+        "lastMessageTimestamp": { "type": "string", "format": "date-time", "description": "The timestamp of the last message." }
+      },
+      "required": ["id", "type", "participants"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "A message sent within a chat.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "The unique identifier for the message." },
+        "chatId": { "type": "string", "description": "The ID of the chat this message belongs to." },
+        "senderUid": { "type": "string", "description": "The UID of the user who sent the message." },
+        "text": { "type": "string", "description": "The text content of the message." },
+        "timestamp": { "type": "string", "format": "date-time", "description": "The time the message was sent." },
+        "type": { "type": "string", "enum": ["text", "image", "video", "audio"], "description": "The type of content in the message." },
+        "mediaUrl": { "type": "string", "description": "The URL of any media attached to the message." },
+        "reactions": { "type": "object", "description": "A map of emoji to a list of user UIDs who reacted." },
+        "edited": { "type": "boolean", "description": "Whether the message has been edited." },
+        "deletedFor": { "type": "array", "items": { "type": "string" }, "description": "The UIDs of users who deleted this message for themselves." },
+        "isDeleted": { "type": "boolean", "description": "Whether the message has been deleted for everyone." }
+      },
+      "required": ["id", "chatId", "senderUid", "timestamp", "type"]
+    },
+    "Call": {
+      "title": "Call",
+      "description": "A video or audio call between users.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "The unique identifier for the call." },
+        "callerUid": { "type": "string", "description": "The UID of the user who initiated the call." },
+        "receiverUid": { "type": "string", "description": "The UID of the user who is receiving the call." },
+        "type": { "type": "string", "enum": ["video", "audio"], "description": "The type of call." },
+        "status": { "type": "string", "enum": ["ringing", "accepted", "rejected", "ended"], "description": "The current status of the call." },
+        "offer": { "type": "object", "description": "The WebRTC offer (RTCSessionDescription)." },
+        "answer": { "type": "object", "description": "The WebRTC answer (RTCSessionDescription)." },
+        "timestamp": { "type": "string", "format": "date-time", "description": "The time the call was initiated." }
+      },
+      "required": ["id", "callerUid", "receiverUid", "type", "status", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": "User",
+      "description": "Stores user profiles."
+    },
+    "/chats/{chatId}": {
+      "schema": "Chat",
+      "description": "Stores chat metadata."
+    },
+    "/chats/{chatId}/messages/{messageId}": {
+      "schema": "Message",
+      "description": "Stores messages within a specific chat."
+    },
+    "/calls/{callId}": {
+      "schema": "Call",
+      "description": "Stores call signaling data."
+    },
+    "/calls/{callId}/callerCandidates/{candidateId}": {
+      "schema": "object",
+      "description": "Stores ICE candidates from the caller."
+    },
+    "/calls/{callId}/receiverCandidates/{candidateId}": {
+      "schema": "object",
+      "description": "Stores ICE candidates from the receiver."
+    }
+  }
+}

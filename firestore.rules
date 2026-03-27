@@ -1,0 +1,139 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {uid}
+    // Fields:
+    //   - uid: string (required)
+    //   - displayName: string (required)
+    //   - email: string (required)
+    //   - photoURL: string (optional)
+    //   - status: string (optional)
+    //   - lastSeen: timestamp (optional)
+    //
+    // Collection: chats
+    // Document ID: {chatId}
+    // Fields:
+    //   - id: string (required)
+    //   - type: string (required, enum: ["one-on-one", "group"])
+    //   - participants: list (required, list of uids)
+    //   - lastMessage: string (optional)
+    //   - lastMessageTimestamp: timestamp (optional)
+    //
+    // Collection: chats/{chatId}/messages
+    // Document ID: {messageId}
+    // Fields:
+    //   - id: string (required)
+    //   - chatId: string (required)
+    //   - senderUid: string (required)
+    //   - text: string (optional)
+    //   - timestamp: timestamp (required)
+    //   - type: string (required, enum: ["text", "image", "video", "audio"])
+    //   - mediaUrl: string (optional)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+          (request.auth.token.email == "abdulwasiuajasa20@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isParticipant(participants) {
+      return isAuthenticated() && request.auth.uid in participants;
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email']) &&
+             data.uid is string && data.uid.size() > 0 &&
+             data.displayName is string && data.displayName.size() > 0 && data.displayName.size() < 100 &&
+             data.email is string && data.email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$") &&
+             (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() < 500)) &&
+             (!('status' in data) || (data.status is string && data.status.size() < 200));
+    }
+
+    function isValidChat(data) {
+      return data.keys().hasAll(['id', 'type', 'participants']) &&
+             data.id is string &&
+             data.type in ['one-on-one', 'group'] &&
+             data.participants is list && data.participants.size() >= 1 &&
+             (!('name' in data) || (data.name is string && data.name.size() < 100));
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll(['id', 'chatId', 'senderUid', 'timestamp', 'type']) &&
+             data.id is string &&
+             data.chatId is string &&
+             data.senderUid == request.auth.uid &&
+             data.timestamp is timestamp &&
+             data.type in ['text', 'image', 'video', 'audio'];
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{uid} {
+      allow read: if isAuthenticated();
+      allow create: if isOwner(uid) && isValidUser(request.resource.data);
+      allow update: if (isOwner(uid) && isValidUser(request.resource.data)) || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    match /chats/{chatId} {
+      allow read: if isParticipant(resource.data.participants);
+      allow create: if isAuthenticated() && isValidChat(request.resource.data) && isParticipant(request.resource.data.participants);
+      allow update: if isParticipant(resource.data.participants) && (
+        (isValidChat(request.resource.data) && isParticipant(request.resource.data.participants)) ||
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastMessage', 'lastMessageTimestamp'])
+      );
+      allow delete: if isAdmin();
+
+      match /messages/{messageId} {
+        allow read: if isParticipant(get(/databases/$(database)/documents/chats/$(chatId)).data.participants);
+        allow create: if isParticipant(get(/databases/$(database)/documents/chats/$(chatId)).data.participants) && isValidMessage(request.resource.data);
+        allow update: if isParticipant(get(/databases/$(database)/documents/chats/$(chatId)).data.participants) && (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions']) ||
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deletedFor']) ||
+          (resource.data.senderUid == request.auth.uid && (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'edited']) ||
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isDeleted', 'text', 'mediaUrl', 'type', 'isEncrypted'])
+          ))
+        );
+        allow delete: if isAdmin() || (isParticipant(get(/databases/$(database)/documents/chats/$(chatId)).data.participants) && resource.data.senderUid == request.auth.uid);
+      }
+    }
+
+    match /calls/{callId} {
+      allow read: if isAuthenticated() && (request.auth.uid == resource.data.callerUid || request.auth.uid == resource.data.receiverUid);
+      allow create: if isAuthenticated() && request.auth.uid == request.resource.data.callerUid;
+      allow update: if isAuthenticated() && (request.auth.uid == resource.data.callerUid || request.auth.uid == resource.data.receiverUid);
+      allow delete: if isAdmin() || (isAuthenticated() && (request.auth.uid == resource.data.callerUid || request.auth.uid == resource.data.receiverUid));
+
+      match /callerCandidates/{candidateId} {
+        allow read: if isAuthenticated() && (request.auth.uid == get(/databases/$(database)/documents/calls/$(callId)).data.callerUid || request.auth.uid == get(/databases/$(database)/documents/calls/$(callId)).data.receiverUid);
+        allow create: if isAuthenticated() && request.auth.uid == get(/databases/$(database)/documents/calls/$(callId)).data.callerUid;
+      }
+
+      match /receiverCandidates/{candidateId} {
+        allow read: if isAuthenticated() && (request.auth.uid == get(/databases/$(database)/documents/calls/$(callId)).data.callerUid || request.auth.uid == get(/databases/$(database)/documents/calls/$(callId)).data.receiverUid);
+        allow create: if isAuthenticated() && request.auth.uid == get(/databases/$(database)/documents/calls/$(callId)).data.receiverUid;
+      }
+    }
+  }
+}
